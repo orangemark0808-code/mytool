@@ -1,7 +1,7 @@
-import { SCHEMA_VERSION, LEGACY_KEYS, storageKey, normalizeDraft, remoteVersion, contentKey, editedDraft, reconcileDrafts, applyWriteResult, writeDraftTransaction, assignUncategorizedToDiary, permanentlyDeleteDraft, defaultCategories, standardCategories, templateOptions, retireTemplateCategory, RETIRED_TEMPLATE_CATEGORY_ID, applyTemplateText, IMAGE_DOC_PREFIX, IMAGE_MAX_SIDE, IMAGE_MAX_DATA_LENGTH, imageMarkdown, imageInsertion, replaceImageLines, FIXED_CATEGORY_NAMES, orderedCategories, isNoteDraft, BOOKS, BOOK_LABELS, BOOK_CATEGORY_NAMES, categoryBook, isBookCategory, draftBook, draftSubcategory, bookSubcategories, normalizeCategories, mergeCategories, planLegacyImport, blockEdit, enterEdit, exportMarkdown, UNTITLED_TITLE, isUntitledTitle, displayTitle } from './editor-core.mjs?v=2026-12-07-1';
-import { escapeHtml, markdownToHtml } from './markdown.mjs?v=2026-12-07-1';
+import { SCHEMA_VERSION, LEGACY_KEYS, storageKey, normalizeDraft, remoteVersion, contentKey, editedDraft, reconcileDrafts, applyWriteResult, writeDraftTransaction, assignUncategorizedToDiary, permanentlyDeleteDraft, defaultCategories, standardCategories, templateOptions, retireTemplateCategory, RETIRED_TEMPLATE_CATEGORY_ID, applyTemplateText, IMAGE_DOC_PREFIX, IMAGE_MAX_SIDE, IMAGE_MAX_DATA_LENGTH, imageMarkdown, imageInsertion, replaceImageLines, FIXED_CATEGORY_NAMES, orderedCategories, isNoteDraft, BOOKS, BOOK_LABELS, BOOK_CATEGORY_NAMES, categoryBook, isBookCategory, draftBook, draftSubcategory, bookSubcategories, normalizeCategories, mergeCategories, planLegacyImport, blockEdit, enterEdit, exportMarkdown, UNTITLED_TITLE, isUntitledTitle, displayTitle } from './editor-core.mjs?v=2026-12-07-2';
+import { escapeHtml, markdownToHtml } from './markdown.mjs?v=2026-12-07-2';
 
-const VERSION = '2026-12-07-1';
+const VERSION = '2026-12-07-2';
 const VIEW_KEY = 'orangemania-blog-editor-view-v1';
 const SORT_KEY = 'orangemania-journal-list-sort-v1';
 const COMPACT_EDITOR_QUERY = '(max-width: 700px)';
