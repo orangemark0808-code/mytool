@@ -373,7 +373,7 @@ test('standard categories are 日記 and note用, and two drama templates are of
   assert.deepEqual(seeds.map((seed) => seed.label), ['ネタバレなし', 'ネタバレあり']);
   assert.ok(seeds[0].body.includes('観る前の私') && !seeds[0].body.includes('ネタバレを含みます'));
   assert.ok(seeds[1].body.startsWith('【ネタバレあり】') && seeds[1].body.includes('ネタバレを含みます'));
-  assert.ok(seeds.every((seed) => seed.body.includes('作品名／配信先／全◯話／ジャンル') && seed.body.includes('おすすめ度')));
+  assert.ok(seeds.every((seed) => seed.body.includes('作品情報はClaudeに依頼') && seed.body.includes('あらすじはClaudeに依頼。5〜6行で簡潔に')));
 });
 
 test('retiring the old template category returns null when there is nothing to do', () => {
