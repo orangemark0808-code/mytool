@@ -1369,3 +1369,15 @@ test('templates can be edited, saved and replace the standard ones', () => {
   panelClick(h, { templateId: 'm' });
   assert.equal(h.run('bodyInput.value'), '## 映画');
 });
+
+test('templates can also be edited from the settings screen', () => {
+  const h = harness();
+  h.events.get('openTemplateSettingsButton:click')();
+  assert.equal(h.run('state.templateEditHost'), 'settings');
+  assert.match(h.elements.get('templateSettingsPanel').innerHTML, /テンプレートを編集/);
+  h.run("state.templateEdit=[{id:'m',label:'映画',body:'B'}];");
+  h.events.get('templateSettingsPanel:click')({ target: { closest: () => ({ dataset: {}, hasAttribute: (n) => n === 'data-template-save' }) } });
+  assert.deepEqual(h.run('state.customTemplates.map(t=>t.label)'), ['映画']);
+  assert.equal(h.elements.get('templateSettingsPanel').classList.contains('hidden'), true);
+  assert.equal(h.elements.get('openTemplateSettingsButton').hidden, false);
+});
