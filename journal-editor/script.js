@@ -1,9 +1,10 @@
-import { SCHEMA_VERSION, LEGACY_KEYS, storageKey, normalizeDraft, remoteVersion, contentKey, editedDraft, reconcileDrafts, applyWriteResult, writeDraftTransaction, assignUncategorizedToDiary, permanentlyDeleteDraft, defaultCategories, standardCategories, templateOptions, retireTemplateCategory, RETIRED_TEMPLATE_CATEGORY_ID, applyTemplateText, IMAGE_DOC_PREFIX, IMAGE_MAX_SIDE, IMAGE_MAX_DATA_LENGTH, imageMarkdown, imageInsertion, replaceImageLines, FIXED_CATEGORY_NAMES, orderedCategories, isNoteDraft, BOOKS, BOOK_LABELS, BOOK_CATEGORY_NAMES, categoryBook, isBookCategory, draftBook, draftSubcategory, bookSubcategories, normalizeCategories, mergeCategories, planLegacyImport, blockEdit, enterEdit, exportMarkdown, UNTITLED_TITLE, isUntitledTitle, displayTitle } from './editor-core.mjs?v=2026-12-07-2';
-import { escapeHtml, markdownToHtml } from './markdown.mjs?v=2026-12-07-2';
+import { SCHEMA_VERSION, LEGACY_KEYS, storageKey, normalizeDraft, remoteVersion, contentKey, editedDraft, reconcileDrafts, applyWriteResult, writeDraftTransaction, assignUncategorizedToDiary, permanentlyDeleteDraft, defaultCategories, standardCategories, templateOptions, normalizeTemplates, resolveTemplates, TEMPLATE_DOC_ID, TEMPLATE_LIMIT, retireTemplateCategory, RETIRED_TEMPLATE_CATEGORY_ID, applyTemplateText, IMAGE_DOC_PREFIX, IMAGE_MAX_SIDE, IMAGE_MAX_DATA_LENGTH, imageMarkdown, imageInsertion, replaceImageLines, FIXED_CATEGORY_NAMES, orderedCategories, isNoteDraft, BOOKS, BOOK_LABELS, BOOK_CATEGORY_NAMES, categoryBook, isBookCategory, draftBook, draftSubcategory, bookSubcategories, normalizeCategories, mergeCategories, planLegacyImport, blockEdit, enterEdit, exportMarkdown, UNTITLED_TITLE, isUntitledTitle, displayTitle } from './editor-core.mjs?v=2026-12-10-1';
+import { escapeHtml, markdownToHtml } from './markdown.mjs?v=2026-12-10-1';
 
-const VERSION = '2026-12-07-2';
+const VERSION = '2026-12-10-1';
 const VIEW_KEY = 'orangemania-blog-editor-view-v1';
 const SORT_KEY = 'orangemania-journal-list-sort-v1';
+const TEMPLATE_KEY = 'orangemania-journal-templates-v1';
 const COMPACT_EDITOR_QUERY = '(max-width: 700px)';
 const config = window.BLOG_EDITOR_FIREBASE_CONFIG || {};
 const $ = (id) => document.getElementById(id);
@@ -23,7 +24,7 @@ const state = {
   draftListenerFailed: false, categoryListenerFailed: false, listenerGeneration: 0,
   legacyImported: false, legacyReviewShown: false, snapshotCount: 0, serverDrafts: [], serverCategories: [], bulkAssigning: false,
   selectedTrash: new Set(), purgeTargets: [], bulkPurging: false, visibleTrashIds: [], purgedIds: new Set(), listTagEditor: null,
-  imageUploading: false,
+  imageUploading: false, customTemplates: readLocalTemplates(), templateEdit: null,
 };
 // 画像の保存先。確認サーバーでは架空の保存先に差し替える。
 let imageStore = {
@@ -353,7 +354,7 @@ function startRemoteSync() {
     const remote = snapshot.docs.map((item) => normalizeDraft(item.data(), { remote: true, id: item.id }));
     if (authoritative) { state.remoteReady = true; state.syncError = false; state.serverDrafts = remote; state.serverSnapshotCount++; }
     applyRemoteDrafts(remote.filter((draft) => !state.purgedIds.has(draft.id)), authoritative);
-    if (authoritative) { checkDraftPresence(); pumpSync(); retireOldTemplateCategory(); }
+    if (authoritative) { checkDraftPresence(); pumpSync(); retireOldTemplateCategory(); void loadRemoteTemplates(); }
   }, fail('drafts'));
   state.unsubscribeCategories = state.firebase.onSnapshot(categoriesRef(uid), { includeMetadataChanges: true }, (snapshot) => {
     if (!valid()) return;
@@ -752,34 +753,93 @@ function restoreHistory(index) {
   bodyInput.value = item.value; bodyInput.setSelectionRange(item.start, item.end); bodyInput.scrollTop = item.scrollTop;
   state.historyIndex = index; updatePreview(); scheduleSave(); updateHistoryButtons(); bodyInput.focus({ preventScroll: true });
 }
-function findTemplate(id) { return templateOptions().find((template) => template.id === id); }
+/* ---- テンプレート（利用者が差し替えられる） ----
+   端末に保存し、ログイン中はFirestore（blogEditorMigrations/journalTemplatesV1）にも保存して端末間で揃える。 */
+function readLocalTemplates() {
+  try { const saved = JSON.parse(localStorage.getItem(TEMPLATE_KEY) || 'null'); return normalizeTemplates(saved?.templates); } catch { return null; }
+}
+function currentTemplates() { return resolveTemplates(state.customTemplates); }
+function templateRef(uid = state.user.uid) { return state.firebase.doc(state.db, 'users', uid, 'blogEditorMigrations', TEMPLATE_DOC_ID); }
+function saveTemplates(list) {
+  state.customTemplates = list === null ? null : normalizeTemplates(list);
+  const updatedAt = new Date().toISOString();
+  try { localStorage.setItem(TEMPLATE_KEY, JSON.stringify({ templates: state.customTemplates, updatedAt })); } catch {}
+  state.templatesUpdatedAt = updatedAt;
+  if (state.firebaseReady && state.user && state.firebase?.setDoc) {
+    const uid = state.user.uid;
+    state.firebase.setDoc(templateRef(uid), { kind: 'journalTemplates', templates: state.customTemplates, updatedAt, schemaVersion: SCHEMA_VERSION })
+      .catch(() => toast('テンプレートはこの端末に保存しました（同期は失敗しました）'));
+  }
+}
+async function loadRemoteTemplates() {
+  if (!state.firebaseReady || !state.user || !state.firebase?.getDoc) return;
+  const uid = state.user.uid;
+  try {
+    const snapshot = await state.firebase.getDoc(templateRef(uid));
+    if (state.user?.uid !== uid || !snapshot.exists()) return;
+    const data = snapshot.data(), remote = data.templates === null ? null : normalizeTemplates(data.templates);
+    if (data.templates !== null && remote === null) return;
+    let localAt = ''; try { localAt = JSON.parse(localStorage.getItem(TEMPLATE_KEY) || '{}').updatedAt || ''; } catch {}
+    if (String(data.updatedAt || '') < localAt) return;
+    state.customTemplates = remote; state.templatesUpdatedAt = data.updatedAt;
+    try { localStorage.setItem(TEMPLATE_KEY, JSON.stringify({ templates: remote, updatedAt: data.updatedAt })); } catch {}
+    if (!state.templateEdit && !$('templatePanel').classList.contains('hidden')) renderTemplatePanel();
+  } catch (error) { console.error('Template load failed:', error.code || error.name); }
+}
+function findTemplate(id) { return currentTemplates().find((template) => template.id === id); }
 function closeTemplatePanel(focus = false) {
-  $('templatePanel').classList.add('hidden'); $('templateButton').setAttribute('aria-expanded', 'false'); state.pendingTemplateId = null; state.templateStart = false;
+  $('templatePanel').classList.add('hidden'); $('templateButton').setAttribute('aria-expanded', 'false'); state.pendingTemplateId = null; state.templateStart = false; state.templateEdit = null;
   if (focus) $('templateButton').focus();
 }
+function renderTemplateEditor() {
+  const rows = state.templateEdit.map((template, index) => `<li class="template-edit-item" data-template-index="${index}"><input class="template-edit-label" type="text" maxlength="60" value="${escapeHtml(template.label)}" aria-label="テンプレートの名前" placeholder="テンプレートの名前" /><textarea class="template-edit-body" rows="8" aria-label="テンプレートの本文" placeholder="本文">${escapeHtml(template.body)}</textarea><button type="button" class="small-button delete" data-template-remove="${index}">このテンプレートを削除</button></li>`).join('');
+  $('templatePanel').innerHTML = `<div class="template-head"><strong>テンプレートを編集</strong></div>`
+    + `<p class="template-message">名前と本文を自由に書き換えられます。保存すると、ほかの端末にも反映されます。</p>`
+    + `<ul class="template-list template-edit-list">${rows || '<li class="template-message">テンプレートがありません。「追加」で作れます。</li>'}</ul>`
+    + `<div class="template-actions"><button type="button" class="small-button" data-template-add${state.templateEdit.length >= TEMPLATE_LIMIT ? ' disabled' : ''}>テンプレートを追加</button><button type="button" class="small-button" data-template-reset>標準に戻す</button></div>`
+    + `<div class="template-actions template-edit-actions"><button type="button" class="primary-button" data-template-save>保存する</button><button type="button" class="secondary-button" data-template-edit-cancel>やめる</button></div>`;
+}
+function collectTemplateEdits() {
+  const items = [...($('templatePanel').querySelectorAll?.('[data-template-index]') || [])];
+  if (items.length === state.templateEdit.length) items.forEach((item, index) => { state.templateEdit[index] = { ...state.templateEdit[index], label: item.querySelector('.template-edit-label').value, body: item.querySelector('.template-edit-body').value }; });
+}
+function openTemplateEditor() { state.pendingTemplateId = null; state.templateEdit = currentTemplates().map((template) => ({ ...template })); renderTemplateEditor(); $('templatePanel').querySelector?.('.template-edit-label')?.focus(); }
+function handleTemplateEdit(button) {
+  if (button.hasAttribute('data-template-save')) {
+    collectTemplateEdits();
+    const list = state.templateEdit.map((template) => ({ ...template, label: template.label.trim() || '名前なし' }));
+    saveTemplates(list); state.templateEdit = null; renderTemplatePanel(); toast('テンプレートを保存しました'); return;
+  }
+  if (button.hasAttribute('data-template-edit-cancel')) { state.templateEdit = null; renderTemplatePanel(); return; }
+  collectTemplateEdits();
+  if (button.hasAttribute('data-template-add')) { if (state.templateEdit.length < TEMPLATE_LIMIT) state.templateEdit.push({ id: crypto.randomUUID(), label: '', body: '' }); renderTemplateEditor(); $('templatePanel').querySelectorAll?.('.template-edit-label')?.[state.templateEdit.length - 1]?.focus(); return; }
+  if (button.dataset.templateRemove !== undefined) { if (confirm('このテンプレートを削除しますか？（「保存する」を押すまで確定しません）')) { state.templateEdit.splice(Number(button.dataset.templateRemove), 1); renderTemplateEditor(); } return; }
+  if (button.hasAttribute('data-template-reset')) { if (confirm('テンプレートを標準の内容に戻しますか？（「保存する」を押すまで確定しません）')) { state.templateEdit = templateOptions(); renderTemplateEditor(); } }
+}
 function renderTemplatePanel() {
+  if (state.templateEdit) return renderTemplateEditor();
   const panel = $('templatePanel'), pending = state.pendingTemplateId && findTemplate(state.pendingTemplateId);
   if (pending) {
     panel.innerHTML = `<p class="template-message">本文に文字があります。「${escapeHtml(pending.label)}」のテンプレートを本文の末尾に追加しますか？</p><div class="template-actions"><button type="button" class="primary-button" data-template-append="${escapeHtml(pending.id)}">末尾に追加する</button><button type="button" class="secondary-button" data-template-cancel>やめる</button></div>`;
     return;
   }
   const start = state.templateStart;
-  const choices = templateOptions().map((template) => `<li><button type="button" class="template-choice" data-template-id="${escapeHtml(template.id)}">ドラマ感想（${escapeHtml(template.label)}）</button></li>`).join('');
-  panel.innerHTML = `<div class="template-head"><strong>${start ? '書き方を選ぶ' : 'テンプレートを選ぶ'}</strong><button type="button" class="small-button" data-template-close>閉じる</button></div>`
+  const choices = currentTemplates().map((template) => `<li><button type="button" class="template-choice" data-template-id="${escapeHtml(template.id)}">${escapeHtml(template.label)}</button></li>`).join('');
+  panel.innerHTML = `<div class="template-head"><strong>${start ? '書き方を選ぶ' : 'テンプレートを選ぶ'}</strong><span class="template-head-actions"><button type="button" class="small-button" data-template-edit>編集</button><button type="button" class="small-button" data-template-close>閉じる</button></span></div>`
     + `<ul class="template-list">${start ? '<li><button type="button" class="template-choice" data-template-blank>白紙</button></li>' : ''}${choices}</ul>`;
 }
 function openTemplatePanel() {
   if (!state.user || state.view !== 'editor') return;
   const panel = $('templatePanel');
   if (!panel.classList.contains('hidden')) return closeTemplatePanel(true);
-  state.pendingTemplateId = null; state.templateStart = false; renderTemplatePanel();
+  state.pendingTemplateId = null; state.templateStart = false; state.templateEdit = null; renderTemplatePanel();
   panel.classList.remove('hidden'); $('templateButton').setAttribute('aria-expanded', 'true');
 }
 function openStartPanel() {
   const panel = $('templatePanel');
   if (document.activeElement === bodyInput) bodyInput.blur();
   updateTypingFocus(false);
-  state.pendingTemplateId = null; state.templateStart = true; renderTemplatePanel();
+  state.pendingTemplateId = null; state.templateStart = true; state.templateEdit = null; renderTemplatePanel();
   panel.classList.remove('hidden'); $('templateButton').setAttribute('aria-expanded', 'true');
   panel.querySelector?.('[data-template-blank]')?.focus();
 }
@@ -1313,6 +1373,8 @@ for (const [id, mode] of [['editTab', 'edit'], ['previewTab', 'preview'], ['spli
 $('templateButton').addEventListener('click', openTemplatePanel);
 $('templatePanel').addEventListener('click', (event) => {
   const button = event.target.closest('button'); if (!button) return;
+  if (state.templateEdit) return handleTemplateEdit(button);
+  if (button.hasAttribute('data-template-edit')) return openTemplateEditor();
   if (button.dataset.templateId) chooseTemplate(button.dataset.templateId);
   else if (button.dataset.templateAppend) insertTemplate(button.dataset.templateAppend);
   else if (button.hasAttribute('data-template-cancel')) { state.pendingTemplateId = null; renderTemplatePanel(); }

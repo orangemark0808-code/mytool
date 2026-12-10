@@ -39,6 +39,8 @@ const scenes = [
   ['new-diary', '?scenario=books', click('[data-new-book="diary"]')],
   ['note-editor', '?scenario=books', async (page) => { await page.click('[data-open-book="note"]'); await page.click('[data-edit="n1"]'); await page.evaluate(() => document.activeElement?.blur()); }],
   ['settings-categories', '?scenario=books', async (page) => { await page.click('#settingsButton'); await page.evaluate(() => document.querySelector('.category-panel').scrollIntoView()); }],
+  ['template-list', '?scenario=books', async (page) => { await page.click('[data-open-book="note"]'); await page.click('[data-edit="n1"]'); await page.evaluate(() => document.activeElement?.blur()); await page.click('#templateButton'); }],
+  ['template-edit', '?scenario=books', async (page) => { await page.click('[data-open-book="note"]'); await page.click('[data-edit="n1"]'); await page.evaluate(() => document.activeElement?.blur()); await page.click('#templateButton'); await page.click('[data-template-edit]'); await page.evaluate(() => document.getElementById('templatePanel').scrollIntoView()); }],
   ['all-list', '?scenario=badges', async () => {}],
   ['image-preview', '?scenario=images', click('#previewTab')],
   // 実際の縮小処理を通すため、ブラウザで作った大きめのPNGを「画像」から選ぶ。
