@@ -1,7 +1,7 @@
-import { SCHEMA_VERSION, LEGACY_KEYS, storageKey, normalizeDraft, remoteVersion, contentKey, editedDraft, reconcileDrafts, applyWriteResult, writeDraftTransaction, assignUncategorizedToDiary, permanentlyDeleteDraft, defaultCategories, standardCategories, templateOptions, normalizeTemplates, resolveTemplates, TEMPLATE_DOC_ID, TEMPLATE_LIMIT, retireTemplateCategory, RETIRED_TEMPLATE_CATEGORY_ID, applyTemplateText, IMAGE_DOC_PREFIX, IMAGE_MAX_SIDE, IMAGE_MAX_DATA_LENGTH, imageMarkdown, imageInsertion, replaceImageLines, FIXED_CATEGORY_NAMES, orderedCategories, isNoteDraft, BOOKS, BOOK_LABELS, BOOK_CATEGORY_NAMES, categoryBook, isBookCategory, draftBook, draftSubcategory, bookSubcategories, normalizeCategories, mergeCategories, planLegacyImport, blockEdit, enterEdit, exportMarkdown, UNTITLED_TITLE, isUntitledTitle, displayTitle } from './editor-core.mjs?v=2026-12-10-1';
-import { escapeHtml, markdownToHtml } from './markdown.mjs?v=2026-12-10-1';
+import { SCHEMA_VERSION, LEGACY_KEYS, storageKey, normalizeDraft, remoteVersion, contentKey, editedDraft, reconcileDrafts, applyWriteResult, writeDraftTransaction, assignUncategorizedToDiary, permanentlyDeleteDraft, defaultCategories, standardCategories, templateOptions, normalizeTemplates, resolveTemplates, TEMPLATE_DOC_ID, TEMPLATE_LIMIT, retireTemplateCategory, RETIRED_TEMPLATE_CATEGORY_ID, applyTemplateText, IMAGE_DOC_PREFIX, IMAGE_MAX_SIDE, IMAGE_MAX_DATA_LENGTH, imageMarkdown, imageInsertion, replaceImageLines, FIXED_CATEGORY_NAMES, orderedCategories, isNoteDraft, BOOKS, BOOK_LABELS, BOOK_CATEGORY_NAMES, categoryBook, isBookCategory, draftBook, draftSubcategory, bookSubcategories, normalizeCategories, mergeCategories, planLegacyImport, blockEdit, enterEdit, exportMarkdown, UNTITLED_TITLE, isUntitledTitle, displayTitle } from './editor-core.mjs?v=2026-12-10-2';
+import { escapeHtml, markdownToHtml } from './markdown.mjs?v=2026-12-10-2';
 
-const VERSION = '2026-12-10-1';
+const VERSION = '2026-12-10-2';
 const VIEW_KEY = 'orangemania-blog-editor-view-v1';
 const SORT_KEY = 'orangemania-journal-list-sort-v1';
 const TEMPLATE_KEY = 'orangemania-journal-templates-v1';
@@ -24,7 +24,7 @@ const state = {
   draftListenerFailed: false, categoryListenerFailed: false, listenerGeneration: 0,
   legacyImported: false, legacyReviewShown: false, snapshotCount: 0, serverDrafts: [], serverCategories: [], bulkAssigning: false,
   selectedTrash: new Set(), purgeTargets: [], bulkPurging: false, visibleTrashIds: [], purgedIds: new Set(), listTagEditor: null,
-  imageUploading: false, customTemplates: readLocalTemplates(), templateEdit: null,
+  imageUploading: false, customTemplates: readLocalTemplates(), templateEdit: null, templateEditHost: 'panel',
 };
 // 画像の保存先。確認サーバーでは架空の保存先に差し替える。
 let imageStore = {
@@ -791,28 +791,37 @@ function closeTemplatePanel(focus = false) {
   $('templatePanel').classList.add('hidden'); $('templateButton').setAttribute('aria-expanded', 'false'); state.pendingTemplateId = null; state.templateStart = false; state.templateEdit = null;
   if (focus) $('templateButton').focus();
 }
+function templateHost() { return $(state.templateEditHost === 'settings' ? 'templateSettingsPanel' : 'templatePanel'); }
 function renderTemplateEditor() {
   const rows = state.templateEdit.map((template, index) => `<li class="template-edit-item" data-template-index="${index}"><input class="template-edit-label" type="text" maxlength="60" value="${escapeHtml(template.label)}" aria-label="テンプレートの名前" placeholder="テンプレートの名前" /><textarea class="template-edit-body" rows="8" aria-label="テンプレートの本文" placeholder="本文">${escapeHtml(template.body)}</textarea><button type="button" class="small-button delete" data-template-remove="${index}">このテンプレートを削除</button></li>`).join('');
-  $('templatePanel').innerHTML = `<div class="template-head"><strong>テンプレートを編集</strong></div>`
+  templateHost().innerHTML = `<div class="template-head"><strong>テンプレートを編集</strong></div>`
     + `<p class="template-message">名前と本文を自由に書き換えられます。保存すると、ほかの端末にも反映されます。</p>`
     + `<ul class="template-list template-edit-list">${rows || '<li class="template-message">テンプレートがありません。「追加」で作れます。</li>'}</ul>`
     + `<div class="template-actions"><button type="button" class="small-button" data-template-add${state.templateEdit.length >= TEMPLATE_LIMIT ? ' disabled' : ''}>テンプレートを追加</button><button type="button" class="small-button" data-template-reset>標準に戻す</button></div>`
     + `<div class="template-actions template-edit-actions"><button type="button" class="primary-button" data-template-save>保存する</button><button type="button" class="secondary-button" data-template-edit-cancel>やめる</button></div>`;
 }
 function collectTemplateEdits() {
-  const items = [...($('templatePanel').querySelectorAll?.('[data-template-index]') || [])];
+  const items = [...(templateHost().querySelectorAll?.('[data-template-index]') || [])];
   if (items.length === state.templateEdit.length) items.forEach((item, index) => { state.templateEdit[index] = { ...state.templateEdit[index], label: item.querySelector('.template-edit-label').value, body: item.querySelector('.template-edit-body').value }; });
 }
-function openTemplateEditor() { state.pendingTemplateId = null; state.templateEdit = currentTemplates().map((template) => ({ ...template })); renderTemplateEditor(); $('templatePanel').querySelector?.('.template-edit-label')?.focus(); }
+function openTemplateEditor(host = 'panel') {
+  state.templateEditHost = host; if (host === 'settings') { templateHost().classList.remove('hidden'); $('openTemplateSettingsButton').hidden = true; }
+  state.pendingTemplateId = null; state.templateEdit = currentTemplates().map((template) => ({ ...template })); renderTemplateEditor(); templateHost().querySelector?.('.template-edit-label')?.focus();
+}
+function finishTemplateEdit() {
+  const host = state.templateEditHost; state.templateEdit = null; state.templateEditHost = 'panel';
+  if (host === 'settings') { $('templateSettingsPanel').classList.add('hidden'); $('templateSettingsPanel').innerHTML = ''; $('openTemplateSettingsButton').hidden = false; }
+  else renderTemplatePanel();
+}
 function handleTemplateEdit(button) {
   if (button.hasAttribute('data-template-save')) {
     collectTemplateEdits();
     const list = state.templateEdit.map((template) => ({ ...template, label: template.label.trim() || '名前なし' }));
-    saveTemplates(list); state.templateEdit = null; renderTemplatePanel(); toast('テンプレートを保存しました'); return;
+    saveTemplates(list); finishTemplateEdit(); toast('テンプレートを保存しました'); return;
   }
-  if (button.hasAttribute('data-template-edit-cancel')) { state.templateEdit = null; renderTemplatePanel(); return; }
+  if (button.hasAttribute('data-template-edit-cancel')) { finishTemplateEdit(); return; }
   collectTemplateEdits();
-  if (button.hasAttribute('data-template-add')) { if (state.templateEdit.length < TEMPLATE_LIMIT) state.templateEdit.push({ id: crypto.randomUUID(), label: '', body: '' }); renderTemplateEditor(); $('templatePanel').querySelectorAll?.('.template-edit-label')?.[state.templateEdit.length - 1]?.focus(); return; }
+  if (button.hasAttribute('data-template-add')) { if (state.templateEdit.length < TEMPLATE_LIMIT) state.templateEdit.push({ id: crypto.randomUUID(), label: '', body: '' }); renderTemplateEditor(); templateHost().querySelectorAll?.('.template-edit-label')?.[state.templateEdit.length - 1]?.focus(); return; }
   if (button.dataset.templateRemove !== undefined) { if (confirm('このテンプレートを削除しますか？（「保存する」を押すまで確定しません）')) { state.templateEdit.splice(Number(button.dataset.templateRemove), 1); renderTemplateEditor(); } return; }
   if (button.hasAttribute('data-template-reset')) { if (confirm('テンプレートを標準の内容に戻しますか？（「保存する」を押すまで確定しません）')) { state.templateEdit = templateOptions(); renderTemplateEditor(); } }
 }
@@ -832,7 +841,7 @@ function openTemplatePanel() {
   if (!state.user || state.view !== 'editor') return;
   const panel = $('templatePanel');
   if (!panel.classList.contains('hidden')) return closeTemplatePanel(true);
-  state.pendingTemplateId = null; state.templateStart = false; state.templateEdit = null; renderTemplatePanel();
+  state.pendingTemplateId = null; state.templateStart = false; state.templateEdit = null; state.templateEditHost = 'panel'; renderTemplatePanel();
   panel.classList.remove('hidden'); $('templateButton').setAttribute('aria-expanded', 'true');
 }
 function openStartPanel() {
@@ -887,6 +896,7 @@ function showView(view) {
   if (view !== 'editor') finishComposition();
   state.listTagEditor = null; closeCreatedAtEditor();
   $('bulkDiaryConfirmation').classList.add('hidden');
+  if (view !== 'settings' && state.templateEdit && state.templateEditHost === 'settings') finishTemplateEdit();
   state.view = view; for (const name of ['home', 'editor', 'list', 'settings']) $(`${name}View`).classList.toggle('hidden', name !== view);
   $('homeNavButton').classList.toggle('active', view === 'home');
   $('draftsButton').classList.toggle('active', view === 'list'); $('settingsButton').classList.toggle('active', view === 'settings');
@@ -1371,6 +1381,8 @@ $('draftList').addEventListener('click', (event) => {
 });
 for (const [id, mode] of [['editTab', 'edit'], ['previewTab', 'preview'], ['splitTab', 'split']]) $(id).addEventListener('click', () => setEditorMode(mode));
 $('templateButton').addEventListener('click', openTemplatePanel);
+$('templateSettingsPanel').addEventListener('click', (event) => { const button = event.target.closest('button'); if (button && state.templateEdit) handleTemplateEdit(button); });
+$('openTemplateSettingsButton').addEventListener('click', () => openTemplateEditor('settings'));
 $('templatePanel').addEventListener('click', (event) => {
   const button = event.target.closest('button'); if (!button) return;
   if (state.templateEdit) return handleTemplateEdit(button);
