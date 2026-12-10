@@ -370,7 +370,7 @@ test('standard categories are 日記 and note用, and two drama templates are of
   assert.deepEqual(core.standardCategories().map((category) => category.name), ['日記', 'note用']);
   assert.deepEqual(core.FIXED_CATEGORY_NAMES, ['日記', 'note用']);
   const seeds = core.templateOptions();
-  assert.deepEqual(seeds.map((seed) => seed.label), ['ネタバレなし', 'ネタバレあり']);
+  assert.deepEqual(seeds.map((seed) => seed.label), ['ドラマ感想（ネタバレなし）', 'ドラマ感想（ネタバレあり）']);
   assert.ok(seeds[0].body.includes('観る前の私') && !seeds[0].body.includes('ネタバレを含みます'));
   assert.ok(seeds[1].body.startsWith('【ネタバレあり】') && seeds[1].body.includes('ネタバレを含みます'));
   assert.ok(seeds.every((seed) => seed.body.includes('作品情報はClaudeに依頼') && seed.body.includes('あらすじはClaudeに依頼。5〜6行で簡潔に')));
@@ -433,4 +433,15 @@ test('image lines: insertion on their own line, export placeholder and safe prev
   // IDに使えない文字を含む行は画像にしない。
   assert.ok(!markdownToHtml('![x](journal-image:"><script>)').includes('<figure'));
   assert.ok(!markdownToHtml('```\n![x](journal-image:12345678-abcd)\n```').includes('<figure'));
+});
+
+test('custom templates are normalized, and null falls back to the standard ones', () => {
+  assert.equal(core.normalizeTemplates(undefined), null);
+  assert.deepEqual(core.resolveTemplates(null).map((t) => t.id), ['drama-no-spoiler', 'drama-spoiler']);
+  const list = core.normalizeTemplates([{ id: 'a', label: '  映画  ', body: 'B' }, { id: 'a', label: '', body: 5 }, null]);
+  assert.equal(list.length, 2);
+  assert.equal(list[0].label, '映画');
+  assert.notEqual(list[1].id, 'a');
+  assert.equal(list[1].label, '名前なし');
+  assert.deepEqual(core.resolveTemplates([]), []);
 });

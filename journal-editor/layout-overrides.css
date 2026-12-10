@@ -439,6 +439,14 @@ h1, h2, h3, h4, h5, h6, .draft-title, .legacy-details summary {
 .template-choice:hover { border-color: var(--accent); background: var(--accent-light); }
 .template-message { margin: 0 0 10px; font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
 .template-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.template-head-actions { display: flex; gap: 8px; }
+.template-edit-list { gap: 14px; }
+.template-edit-item { display: flex; flex-direction: column; gap: 6px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+.template-edit-label { width: 100%; min-height: 44px; padding: 8px 12px; font-size: 16px; font-weight: 700; }
+.template-edit-body { width: 100%; min-height: 160px; padding: 10px 12px; font-size: 16px; line-height: 1.7; resize: vertical; }
+.template-edit-item .small-button { align-self: flex-end; min-height: 40px; }
+.template-edit-actions { margin-top: 12px; }
+.template-actions .small-button { min-height: 40px; }
 .list-tag-field { display: inline-flex; align-items: center; }
 .list-tag-button { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; border-radius: 14px; background: transparent; }
 .list-tag-button:hover .category-badge, .list-tag-button:hover .note-status-badge, .list-tag-button[aria-expanded="true"] .category-badge, .list-tag-button[aria-expanded="true"] .note-status-badge { border-color: currentColor; }

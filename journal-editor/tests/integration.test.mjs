@@ -1354,3 +1354,18 @@ test('an image finishing after switching articles goes to the end of the origina
   const [id] = [...h.context.savedImages.keys()];
   assert.equal(h.run("state.drafts.find(d=>d.id==='d').body"), `original\n\n![画像](journal-image:${id})\n\n`);
 });
+
+test('templates can be edited, saved and replace the standard ones', () => {
+  const h = harness(); h.run("$('templatePanel').classList.add('hidden');bodyInput.value='';");
+  h.events.get('templateButton:click')();
+  assert.match(h.elements.get('templatePanel').innerHTML, /data-template-edit/);
+  panelClick(h, {}, { 'data-template-edit': true });
+  assert.match(h.elements.get('templatePanel').innerHTML, /テンプレートを編集/);
+  h.run("state.templateEdit=[{id:'m',label:'映画感想',body:'## 映画'}];renderTemplatePanel();");
+  panelClick(h, {}, { 'data-template-save': true });
+  assert.deepEqual(h.run('state.customTemplates.map(t=>t.label)'), ['映画感想']);
+  assert.match(h.elements.get('templatePanel').innerHTML, /映画感想/);
+  assert.doesNotMatch(h.elements.get('templatePanel').innerHTML, /ネタバレ/);
+  panelClick(h, { templateId: 'm' });
+  assert.equal(h.run('bodyInput.value'), '## 映画');
+});
